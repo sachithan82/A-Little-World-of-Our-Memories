@@ -3317,32 +3317,52 @@ const firebaseConfig = {
     const btnSendSachi = document.getElementById('btn-send-sachi');
     const thankYouBox = document.getElementById('thank-you-revisit-box');
 
+    let authReadyPromise = null;
+
+    async function ensureFirebaseReady() {
+      if (db && authUser) return true;
+      if (!authReadyPromise && typeof initFirebaseSafe === 'function') {
+        authReadyPromise = initFirebaseSafe();
+      }
+      if (authReadyPromise) {
+        await authReadyPromise;
+      }
+      return Boolean(db && authUser);
+    }
+
     replyForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = replyTextarea.value.trim();
       if (!text) return;
 
+      const originalBtnHtml = btnSendSachi.innerHTML;
       btnSendSachi.disabled = true;
       btnSendSachi.innerHTML = '<span>Sending safely to Sachi... 💌</span>';
 
       try {
-        if (db && authUser) {
-          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'harini_replies'), {
-            sender: 'Harini',
-            message: text,
-            createdAt: serverTimestamp()
-          });
+        const ready = await ensureFirebaseReady();
+        if (!ready) {
+          throw new Error('Firebase authentication is not ready yet.');
         }
-      } catch (err) {
-        console.warn('Graceful preview fallback active:', err);
-      }
 
-      spawnHeartBurst(window.innerWidth / 2, window.innerHeight / 2, 55);
-      replyTextarea.value = '';
-      btnSendSachi.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i><span>Sent Safely to Sachi ❤️</span>';
-      thankYouBox.classList.remove('hidden');
-      thankYouBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      refreshIcons();
+        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'harini_replies'), {
+          sender: 'Harini',
+          message: text,
+          createdAt: serverTimestamp()
+        });
+
+        spawnHeartBurst(window.innerWidth / 2, window.innerHeight / 2, 55);
+        replyTextarea.value = '';
+        btnSendSachi.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i><span>Sent Safely to Sachi ❤️</span>';
+        thankYouBox.classList.remove('hidden');
+        thankYouBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        refreshIcons();
+      } catch (err) {
+        console.error('Reply submission failed:', err);
+        btnSendSachi.disabled = false;
+        btnSendSachi.innerHTML = originalBtnHtml;
+        alert('Could not send your message right now. Please check your connection and try again.');
+      }
     });
 
     /* ========================================================================
